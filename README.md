@@ -380,12 +380,35 @@ authentication.
 > (`RHINO_MCP_ENABLE_RUN_COMMAND=0`, `RHINO_MCP_ENABLE_RHINOSCRIPT=0`, `RHINO_MCP_ENABLE_CSHARP=0`)
 > when exposure is unavoidable.
 
+### Authentication (TLS + token), optional
+
+For a non-loopback link you can turn on an encrypted, authenticated mode instead
+of accepting the open plaintext surface:
+
+1. In Rhino, run **`mcpsetup`**, tick **TLS**, click **Generieren/Rotieren**, then
+   **Exportieren…** to write `rhinomcp-auth.json` (token + certificate fingerprint)
+   into a folder you choose.
+2. Copy that file to the machine running the Python bridge and point the client at
+   it with `RHINO_MCP_AUTH_FILE=/path/to/rhinomcp-auth.json`.
+3. Run `mcpstart` (TLS stays on) and start the bridge.
+
+The bridge then wraps the connection in TLS, **pins** the plugin's self-signed
+certificate by its fingerprint, and presents the token; the plugin rejects any
+connection that is not TLS or whose token is wrong. Rotating in `mcpsetup`
+invalidates the old token — re-export, re-copy, and restart the bridge. With TLS
+on, a non-loopback `RHINO_MCP_HOST` no longer needs `RHINO_MCP_ALLOW_REMOTE`.
+The wire shapes are in [`contracts/auth.json`](contracts/auth.json).
+
+> TLS off is still plaintext and unauthenticated — the `mcpstatus` output and the
+> status tray say so. Only leave it off on a trusted, loopback-only setup.
+
 <details>
 <summary>Operator switches (environment variables)</summary>
 
 | Variable                       | Default     | Effect                                                                        |
 | ------------------------------ | ----------- | ----------------------------------------------------------------------------- |
-| `RHINO_MCP_HOST`               | `127.0.0.1` | Connect target. Refuses non-loopback hosts unless `RHINO_MCP_ALLOW_REMOTE=1`. |
+| `RHINO_MCP_HOST`               | `127.0.0.1` | Connect target. A non-loopback host needs TLS (`RHINO_MCP_AUTH_FILE`) or `RHINO_MCP_ALLOW_REMOTE=1`. |
+| `RHINO_MCP_AUTH_FILE`          | (unset)     | Path to the copied `rhinomcp-auth.json`. Set ⇒ TLS + token mode; unset ⇒ plaintext.                 |
 | `RHINO_MCP_PORT`               | `1999`      | TCP port. Also read by `mcpstart` in Rhino.                                   |
 | `RHINO_MCP_ENABLE_RUN_COMMAND` | `1`         | Set `0` to disable the `run_command` tool.                                    |
 | `RHINO_MCP_ENABLE_RHINOSCRIPT` | `1`         | Set `0` to disable RhinoScript-Python execution.                              |
