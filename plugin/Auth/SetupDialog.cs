@@ -15,9 +15,11 @@ namespace RhinoMCPPlugin.Auth
     {
         public static void Show()
         {
+            var T = RhinoUiLanguage.Strings();
+
             var dialog = new Dialog
             {
-                Title = "RhinoMCP — Authentication",
+                Title = T.AuthTitle,
                 Padding = new Padding(14),
                 Resizable = false,
                 MinimumSize = new Size(480, 0),
@@ -25,21 +27,21 @@ namespace RhinoMCPPlugin.Auth
 
             var tlsCheck = new CheckBox
             {
-                Text = "Enable TLS (encrypted + token auth, for all connections)",
+                Text = T.EnableTls,
                 Checked = AuthState.TlsEnabled,
             };
             var fingerprintBox = new TextBox { ReadOnly = true, Width = 440 };
             var tokenBox = new TextBox { ReadOnly = true, Width = 440 };
 
-            var generateBtn = new Button { Text = "Generate token" };
-            var exportBtn = new Button { Text = "Export…" };
-            var clearBtn = new Button { Text = "Clear" };
-            var closeBtn = new Button { Text = "Close" };
+            var generateBtn = new Button { Text = T.GenerateToken };
+            var exportBtn = new Button { Text = T.Export };
+            var clearBtn = new Button { Text = T.Clear };
+            var closeBtn = new Button { Text = T.Close };
 
             void Refresh()
             {
-                fingerprintBox.Text = AuthState.Fingerprint() ?? "(no certificate)";
-                tokenBox.Text = AuthState.CurrentToken ?? "(no token)";
+                fingerprintBox.Text = AuthState.Fingerprint() ?? T.NoCertificate;
+                tokenBox.Text = AuthState.CurrentToken ?? T.NoToken;
                 tlsCheck.Checked = AuthState.TlsEnabled;
             }
 
@@ -77,7 +79,7 @@ namespace RhinoMCPPlugin.Auth
 
             exportBtn.Click += (s, e) =>
             {
-                var fd = new SelectFolderDialog { Title = "Destination folder for rhinomcp-auth.json" };
+                var fd = new SelectFolderDialog { Title = T.ExportFolderTitle };
                 if (fd.ShowDialog(dialog) == DialogResult.Ok)
                 {
                     try
@@ -110,18 +112,15 @@ namespace RhinoMCPPlugin.Auth
 
             var layout = new DynamicLayout { Spacing = new Size(8, 8) };
             layout.AddRow(tlsCheck);
-            layout.AddRow(new Label { Text = "Fingerprint (export to the server):" });
+            layout.AddRow(new Label { Text = T.FingerprintLabel });
             layout.AddRow(fingerprintBox);
-            layout.AddRow(new Label { Text = "Token:" });
+            layout.AddRow(new Label { Text = T.TokenLabel });
             layout.AddRow(tokenBox);
             layout.AddRow(new TableLayout(new TableRow(generateBtn, exportBtn, clearBtn, null))
             {
                 Spacing = new Size(8, 0),
             });
-            layout.AddRow(new Label
-            {
-                Text = "Changes apply immediately — the server restarts automatically. Then copy rhinomcp-auth.json to the server and restart the bridge.",
-            });
+            layout.AddRow(new Label { Text = T.ChangesApply });
             layout.AddRow(new TableLayout(new TableRow(null, closeBtn)));
             dialog.Content = layout;
 

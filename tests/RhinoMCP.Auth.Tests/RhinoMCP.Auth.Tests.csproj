@@ -24,6 +24,7 @@
     <Compile Include="..\..\plugin\Auth\TlsCertificate.cs" />
     <Compile Include="..\..\plugin\Auth\AuthExport.cs" />
     <Compile Include="..\..\plugin\Auth\AuthFrame.cs" />
+    <Compile Include="..\..\plugin\UiStrings.cs" />
   </ItemGroup>
 
 </Project>

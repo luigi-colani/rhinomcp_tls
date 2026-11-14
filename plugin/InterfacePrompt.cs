@@ -12,6 +12,7 @@ namespace RhinoMCPPlugin
     {
         public static bool TryGetHost(string defaultHost, IReadOnlyList<BindHostOption> options, out string chosenHost)
         {
+            var T = RhinoUiLanguage.Strings();
             chosenHost = defaultHost;
 
             var dropDown = new DropDown { Width = 300 };
@@ -27,20 +28,20 @@ namespace RhinoMCPPlugin
 
             var dialog = new Dialog<bool>
             {
-                Title = "RhinoMCP — Interface wählen",
+                Title = T.InterfaceTitle,
                 Padding = new Padding(14),
                 Resizable = false,
             };
 
-            var ok = new Button { Text = "OK" };
-            var cancel = new Button { Text = "Abbrechen" };
+            var ok = new Button { Text = T.Ok };
+            var cancel = new Button { Text = T.Cancel };
             dialog.DefaultButton = ok;
             dialog.AbortButton = cancel;
             ok.Click += (s, e) => dialog.Close(true);
             cancel.Click += (s, e) => dialog.Close(false);
 
             var layout = new DynamicLayout { Spacing = new Size(8, 10) };
-            layout.AddRow(new Label { Text = "Interface, auf dem der MCP-Server lauscht:" });
+            layout.AddRow(new Label { Text = T.InterfaceLabel });
             layout.AddRow(dropDown);
             layout.AddRow(new TableLayout(new TableRow(null, cancel, ok)));
             dialog.Content = layout;
