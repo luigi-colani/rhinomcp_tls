@@ -23,6 +23,7 @@
     <Compile Include="..\..\plugin\Auth\TokenUtil.cs" />
     <Compile Include="..\..\plugin\Auth\TlsCertificate.cs" />
     <Compile Include="..\..\plugin\Auth\AuthExport.cs" />
+    <Compile Include="..\..\plugin\Auth\AuthFrame.cs" />
   </ItemGroup>
 
 </Project>

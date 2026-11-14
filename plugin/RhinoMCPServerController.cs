@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using Rhino;
+using RhinoMCPPlugin.Auth;
 
 namespace RhinoMCPPlugin
 {
@@ -39,6 +41,23 @@ namespace RhinoMCPPlugin
                 return true;
             }
 
+            // Fail-closed: TLS enabled but no cert/token must never fall back to
+            // plaintext. Refuse to start and say why.
+            string gate = AuthState.ValidateForStart();
+            if (gate != null)
+            {
+                RhinoApp.WriteLine($"RhinoMCP server not started: {gate}");
+                return false;
+            }
+
+            X509Certificate2 tlsCert = null;
+            string expectedToken = null;
+            if (AuthState.TlsEnabled)
+            {
+                tlsCert = AuthState.LoadCertificate();
+                expectedToken = AuthState.CurrentToken;
+            }
+
             string effectiveHost = host ?? BindHost.ResolveHost(
                 Environment.GetEnvironmentVariable("RHINOMCP_HOST"),
                 BindHostSettings.GetRemembered());
@@ -64,7 +83,7 @@ namespace RhinoMCPPlugin
             var busy = new List<int>();
             foreach (int port in candidates)
             {
-                var candidate = new RhinoMCPServer(effectiveHost, port);
+                var candidate = new RhinoMCPServer(effectiveHost, port, tlsCert, expectedToken);
                 switch (candidate.Start(out string error))
                 {
                     case RhinoMCPServer.StartResult.Started:

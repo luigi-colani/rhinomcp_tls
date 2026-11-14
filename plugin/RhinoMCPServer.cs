@@ -1,9 +1,13 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +24,7 @@ using rhinomcp.Serializers;
 using JsonException = Newtonsoft.Json.JsonException;
 using Eto.Forms;
 using RhinoMCPPlugin.Functions;
+using RhinoMCPPlugin.Auth;
 
 namespace RhinoMCPPlugin
 {
@@ -64,7 +69,18 @@ namespace RhinoMCPPlugin
         private readonly ConcurrentDictionary<int, ClientConnection> clients = new ConcurrentDictionary<int, ClientConnection>();
         private int connectionCounter;
 
-        public RhinoMCPServer(string host = "127.0.0.1", int port = 1999)
+        // When tlsCertificate is non-null the listener runs in TLS mode: every
+        // connection is wrapped in SslStream and must present a valid auth frame
+        // (token == expectedToken) before any command. Null = plaintext mode,
+        // byte-identical to the original protocol.
+        private readonly X509Certificate2 tlsCertificate;
+        private readonly string expectedToken;
+        // A client that connects in TLS mode but never authenticates is dropped
+        // after this long so a handler thread can't be parked forever.
+        private const int AuthTimeoutMs = 10000;
+
+        public RhinoMCPServer(string host = "127.0.0.1", int port = 1999,
+            X509Certificate2 tlsCertificate = null, string expectedToken = null)
         {
             this.host = host;
             this.port = port;
@@ -72,10 +88,14 @@ namespace RhinoMCPPlugin
             this.listener = null;
             this.serverThread = null;
             this.handler = new RhinoMCPFunctions();
+            this.tlsCertificate = tlsCertificate;
+            this.expectedToken = expectedToken;
         }
 
         public string Host => host;
         public int Port => port;
+        /// <summary>True when the listener encrypts and authenticates (TLS mode).</summary>
+        public bool Tls => tlsCertificate != null;
         public DateTime StartedAt { get; private set; }
 
         public IReadOnlyList<ClientConnection> ConnectedClients()
@@ -244,6 +264,13 @@ namespace RhinoMCPPlugin
 
             try
             {
+                if (tlsCertificate != null)
+                {
+                    // TLS mode: encrypted + token-authenticated, framed-only.
+                    HandleTlsClient(connection);
+                    return;
+                }
+
                 NetworkStream stream = client.GetStream();
 
                 while (IsRunning())
@@ -375,6 +402,139 @@ namespace RhinoMCPPlugin
             }
         }
 
+        private void HandleTlsClient(ClientConnection connection)
+        {
+            TcpClient client = connection.Tcp;
+            using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
+            try
+            {
+                ssl.AuthenticateAsServer(tlsCertificate, clientCertificateRequired: false,
+                    enabledSslProtocols: SslProtocols.Tls12 | SslProtocols.Tls13,
+                    checkCertificateRevocation: false);
+            }
+            catch (Exception e)
+            {
+                if (IsRunning()) RhinoApp.WriteLine($"TLS handshake failed: {e.Message}");
+                return;
+            }
+
+            // Wake periodically so the loop can honor IsRunning() and the auth
+            // deadline instead of blocking forever on a silent client.
+            ssl.ReadTimeout = 1000;
+
+            var pending = new List<byte>();
+            byte[] buffer = new byte[8192];
+            bool authenticated = false;
+            DateTime authDeadline = DateTime.UtcNow.AddMilliseconds(AuthTimeoutMs);
+
+            while (IsRunning())
+            {
+                int bytesRead;
+                try
+                {
+                    bytesRead = ssl.Read(buffer, 0, buffer.Length);
+                }
+                catch (IOException)
+                {
+                    // Read timeout: drop an unauthenticated client past the
+                    // deadline, otherwise keep waiting.
+                    if (!authenticated && DateTime.UtcNow > authDeadline) break;
+                    continue;
+                }
+                catch (Exception e)
+                {
+                    if (IsRunning()) RhinoApp.WriteLine($"TLS read error: {e.Message}");
+                    break;
+                }
+
+                if (bytesRead == 0)
+                {
+                    RhinoApp.WriteLine("Client disconnected");
+                    break;
+                }
+
+                for (int i = 0; i < bytesRead; i++) pending.Add(buffer[i]);
+
+                // Framed-only: no legacy bare-JSON sniff, so a client cannot skip
+                // the auth frame and speak plain commands over the TLS channel.
+                bool drop = false;
+                while (!drop)
+                {
+                    string framedJson;
+                    try
+                    {
+                        if (!TryExtractFrame(pending, out framedJson)) break;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        drop = true; // framing sync lost — fatal
+                        break;
+                    }
+
+                    JObject msg;
+                    try
+                    {
+                        msg = JObject.Parse(framedJson);
+                    }
+                    catch (JsonException)
+                    {
+                        if (!authenticated)
+                        {
+                            SafeWrite(ssl, AuthFrame.Result(false, "invalid auth frame").ToString());
+                            drop = true;
+                            break;
+                        }
+                        RhinoApp.InvokeOnUiThread(new Action(() =>
+                        {
+                            try
+                            {
+                                WriteMessage(ssl, new JObject
+                                {
+                                    ["status"] = "error",
+                                    ["message"] = "Invalid JSON in framed message"
+                                }.ToString(), framed: true);
+                            }
+                            catch { }
+                        }));
+                        continue;
+                    }
+
+                    if (!authenticated)
+                    {
+                        if (AuthFrame.IsAuthFrame(msg, out string token) &&
+                            TokenUtil.ConstantTimeEquals(token, expectedToken))
+                        {
+                            authenticated = true;
+                            SafeWrite(ssl, AuthFrame.Result(true).ToString());
+                            RhinoApp.WriteLine("MCP client authenticated");
+                        }
+                        else
+                        {
+                            SafeWrite(ssl, AuthFrame.Result(false, "authentication failed").ToString());
+                            drop = true;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        DispatchCommand(msg, ssl, framed: true, connection);
+                    }
+                }
+
+                if (drop) break;
+                if (!authenticated && DateTime.UtcNow > authDeadline) break;
+            }
+        }
+
+        // One framed write on the handler thread — used for the handshake only,
+        // which completes before any UI-thread command response, so no two
+        // writers ever race the same SslStream.
+        private static void SafeWrite(Stream stream, string json)
+        {
+            try { WriteMessage(stream, json, framed: true); }
+            catch { /* client gone */ }
+        }
+
         private static ClientProtocol SniffProtocol(byte firstByte)
         {
             // Legacy clients open with bare JSON: '{', possibly preceded by
@@ -419,7 +579,7 @@ namespace RhinoMCPPlugin
             return true;
         }
 
-        private void DispatchCommand(JObject command, NetworkStream stream, bool framed, ClientConnection connection)
+        private void DispatchCommand(JObject command, Stream stream, bool framed, ClientConnection connection)
         {
             // Execute command on Rhino's main thread. Posts are processed in
             // order, so pipelined framed commands get their responses in the
@@ -462,7 +622,7 @@ namespace RhinoMCPPlugin
             }));
         }
 
-        private static void WriteMessage(NetworkStream stream, string json, bool framed)
+        private static void WriteMessage(Stream stream, string json, bool framed)
         {
             byte[] payload = Encoding.UTF8.GetBytes(json);
             if (!framed)
