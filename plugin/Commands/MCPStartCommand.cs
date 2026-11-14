@@ -36,6 +36,10 @@ namespace RhinoMCPPlugin.Commands
             int port = 0;
             if (mode == RunMode.Scripted)
             {
+                // Scripted / startup use (dashed -mcpstart): ask for the port on
+                // the command line, never pop a dialog, and resolve the bind host
+                // silently inside StartServer (RHINOMCP_HOST, then remembered,
+                // then 0.0.0.0).
                 var portOption = new OptionInteger(0, 0, 65535);
                 var go = new GetOption();
                 go.SetCommandPrompt("RhinoMCP port (0 = automatic)");
@@ -67,9 +71,29 @@ namespace RhinoMCPPlugin.Commands
                     }
                     return Result.Cancel;
                 }
+
+                return RhinoMCPServerController.StartServer(port) ? Result.Success : Result.Failure;
             }
 
-            return RhinoMCPServerController.StartServer(port) ? Result.Success : Result.Failure;
+            // Interactive mcpstart: pop up an interface picker. The default
+            // selection is the remembered choice, else RHINOMCP_HOST, else all
+            // interfaces; the chosen host is remembered for next time.
+            var nics = NetworkInterfaces.Ipv4();
+            string def = BindHost.ResolveHost(
+                BindHostSettings.GetRemembered(),
+                Environment.GetEnvironmentVariable("RHINOMCP_HOST"));
+            var options = BindHost.BuildOptions(nics, def);
+
+            if (!InterfacePrompt.TryGetHost(def, options, out string host))
+            {
+                RhinoApp.WriteLine("mcpstart abgebrochen.");
+                return Result.Cancel;
+            }
+
+            bool started = RhinoMCPServerController.StartServer(port, host);
+            if (started)
+                BindHostSettings.Remember(host);
+            return started ? Result.Success : Result.Failure;
         }
 
     }

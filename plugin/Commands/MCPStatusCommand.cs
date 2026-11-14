@@ -29,14 +29,19 @@ namespace RhinoMCPPlugin.Commands
             if (server == null)
             {
                 RhinoApp.WriteLine($"RhinoMCP {version}: server not running. Start it with mcpstart (or -mcpstart Port=<n>).");
+                string nextHost = BindHost.ResolveHost(
+                    Environment.GetEnvironmentVariable("RHINOMCP_HOST"),
+                    BindHostSettings.GetRemembered());
+                RhinoApp.WriteLine($"  Nächster mcpstart bindet: {BindHost.DescribeHost(nextHost, NetworkInterfaces.Ipv4())}");
                 return Result.Success;
             }
 
             string docName = string.IsNullOrEmpty(doc?.Name) ? "Untitled" : doc.Name;
             string docPath = string.IsNullOrEmpty(doc?.Path) ? "not saved" : doc.Path;
             var clients = server.ConnectedClients();
+            var nics = NetworkInterfaces.Ipv4();
 
-            RhinoApp.WriteLine($"RhinoMCP {version}: listening on {server.Host}:{server.Port} " +
+            RhinoApp.WriteLine($"RhinoMCP {version}: listening on {BindHost.DescribeHost(server.Host, nics)}:{server.Port} " +
                                $"({RhinoMCPServerController.PortSource}, since {server.StartedAt:HH:mm:ss}).");
             RhinoApp.WriteLine($"  Document: {docName} ({docPath})");
             RhinoApp.WriteLine(clients.Count == 0

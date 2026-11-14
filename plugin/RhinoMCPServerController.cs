@@ -9,7 +9,6 @@ namespace RhinoMCPPlugin
 {
     class RhinoMCPServerController
     {
-        public const string DefaultHost = "127.0.0.1";
         // Without an explicit port, mcpstart takes the first free port in
         // DefaultPort .. DefaultPort + AutoPortCount - 1 (1999-2008), so several
         // Rhino instances can each run a server. The first one still gets 1999,
@@ -29,13 +28,20 @@ namespace RhinoMCPPlugin
 
         /// <param name="requestedPort">Port from the command line, or 0 to use
         /// RHINO_MCP_PORT, or failing that the first free automatic port.</param>
-        public static bool StartServer(int requestedPort = 0)
+        /// <param name="host">Bind interface. Null (scripted path) resolves to
+        /// RHINOMCP_HOST, then the remembered picker choice, then all interfaces
+        /// (0.0.0.0). The interactive picker passes an explicit host.</param>
+        public static bool StartServer(int requestedPort = 0, string host = null)
         {
             if (IsServerRunning())
             {
                 RhinoApp.WriteLine($"RhinoMCP server is already running on {server.Host}:{server.Port}. Run mcpstop first to change port.");
                 return true;
             }
+
+            string effectiveHost = host ?? BindHost.ResolveHost(
+                Environment.GetEnvironmentVariable("RHINOMCP_HOST"),
+                BindHostSettings.GetRemembered());
 
             int[] candidates;
             string source;
@@ -58,7 +64,7 @@ namespace RhinoMCPPlugin
             var busy = new List<int>();
             foreach (int port in candidates)
             {
-                var candidate = new RhinoMCPServer(DefaultHost, port);
+                var candidate = new RhinoMCPServer(effectiveHost, port);
                 switch (candidate.Start(out string error))
                 {
                     case RhinoMCPServer.StartResult.Started:
@@ -67,7 +73,7 @@ namespace RhinoMCPPlugin
                         WindowTitleTag.Show($"MCP:{port}");
                         InstanceStatusFile.Start();
                         StatusTray.Launch(showWindow: false);
-                        RhinoApp.WriteLine($"RhinoMCP server started on {DefaultHost}:{port} ({source}).");
+                        RhinoApp.WriteLine($"RhinoMCP server started on {effectiveHost}:{port} ({source}).");
                         if (port != DefaultPort)
                         {
                             RhinoApp.WriteLine($"MCP clients must set {PortEnvironmentVariable}={port} to talk to this Rhino.");
@@ -84,7 +90,7 @@ namespace RhinoMCPPlugin
                         return false;
 
                     default:
-                        RhinoApp.WriteLine($"RhinoMCP server not started on {DefaultHost}:{port}: {error}");
+                        RhinoApp.WriteLine($"RhinoMCP server not started on {effectiveHost}:{port}: {error}");
                         return false;
                 }
             }
