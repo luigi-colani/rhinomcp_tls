@@ -18,6 +18,7 @@ from typing import AsyncIterator, Dict, Any
 
 from rhinomcp.static.rhinoscriptsyntax import rhinoscriptsyntax_json
 from rhinomcp.guidance import SERVER_INSTRUCTIONS
+from rhinomcp import auth as _auth
 
 # Configuration from environment variables
 RHINO_HOST = os.getenv("RHINO_MCP_HOST", "127.0.0.1")
@@ -30,11 +31,18 @@ RHINO_ALLOW_REMOTE = os.getenv("RHINO_MCP_ALLOW_REMOTE", "").lower() in (
     "true",
     "yes",
 )
-if RHINO_HOST not in ("127.0.0.1", "::1", "localhost") and not RHINO_ALLOW_REMOTE:
+# TLS + token auth. RHINO_MCP_AUTH_FILE points at the rhinomcp-auth.json that
+# mcpsetup exported on the Rhino machine and you copied here. Present ⇒ the link
+# is encrypted and the plugin's certificate is pinned by fingerprint — which is
+# what makes a non-loopback target safe without RHINO_MCP_ALLOW_REMOTE.
+RHINO_AUTH_MODE, RHINO_AUTH = _auth.resolve_mode(os.environ)
+RHINO_TLS = RHINO_AUTH_MODE == "tls"
+if not _auth.remote_allowed(RHINO_HOST, RHINO_TLS, RHINO_ALLOW_REMOTE):
     raise RuntimeError(
         f"RHINO_MCP_HOST={RHINO_HOST!r} is non-loopback. The TCP bridge to Rhino "
-        "carries unauthenticated commands including arbitrary-code execution; "
-        "set RHINO_MCP_ALLOW_REMOTE=1 to acknowledge the risk and proceed."
+        "carries arbitrary-code execution. Enable TLS (set RHINO_MCP_AUTH_FILE to "
+        "the exported rhinomcp-auth.json), or set RHINO_MCP_ALLOW_REMOTE=1 to proceed "
+        "unauthenticated and unencrypted at your own risk."
     )
 RHINO_TIMEOUT = float(os.getenv("RHINO_MCP_TIMEOUT", "15.0"))
 # Opt-in perception: when enabled, every mutating command carries an
@@ -297,6 +305,15 @@ class TransientRhinoConnectionError(ConnectionError):
     """A connected Rhino socket dropped while a command was in flight."""
 
 
+class RhinoAuthError(RhinoError):
+    """TLS/token authentication to the plugin failed (fingerprint mismatch or a
+    rejected token). Fatal by design: it is NOT a TransientRhinoConnectionError,
+    so the read-only retry loop never reconnects into the same rejection."""
+
+    def __init__(self, message: str):
+        super().__init__(message, "auth")
+
+
 def rhino_startup_error_message(
     host: str, port: int, prefix: str = "Could not connect to Rhino"
 ) -> str:
@@ -346,21 +363,102 @@ class RhinoConnection:
         self._capabilities_lock = threading.Lock()
 
     def connect(self) -> bool:
-        """Connect to the Rhino addon socket server"""
+        """Connect to the Rhino addon socket server.
+
+        In TLS mode the socket is wrapped, the plugin's certificate is pinned by
+        fingerprint, and a token auth frame is exchanged before returning. An
+        authentication failure raises RhinoAuthError (fatal); a plain transport
+        failure returns False as before.
+        """
         if self.sock:
             return True
 
+        raw = None
         try:
-            self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self.sock.connect((self.host, self.port))
+            raw = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            raw.connect((self.host, self.port))
+            self.sock = self._perform_tls_handshake(raw) if RHINO_TLS else raw
             self._dry_run_commands = None
             self._capabilities = None
-            logger.info(f"Connected to Rhino at {self.host}:{self.port}")
+            logger.info(
+                f"Connected to Rhino at {self.host}:{self.port}"
+                + (" (TLS, authenticated)" if RHINO_TLS else "")
+            )
             return True
+        except RhinoAuthError:
+            # Certificate/token problems do not fix themselves on retry.
+            if raw is not None:
+                try:
+                    raw.close()
+                except Exception:
+                    pass
+            self.sock = None
+            raise
         except Exception as e:
             logger.error(f"Failed to connect to Rhino: {str(e)}")
+            if raw is not None:
+                try:
+                    raw.close()
+                except Exception:
+                    pass
             self.sock = None
             return False
+
+    def _perform_tls_handshake(self, raw):
+        """Wrap raw in TLS, verify the pinned fingerprint, present the token, and
+        confirm the plugin accepted it. Raises RhinoAuthError on any failure."""
+        import ssl
+
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        # Self-signed cert pinned by fingerprint: CA chain and hostname are not
+        # the trust anchor, the fingerprint is. 0-RTT is not used.
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls = ctx.wrap_socket(raw, server_hostname=None)
+
+        der = tls.getpeercert(binary_form=True)
+        if not _auth.fingerprint_matches(der, RHINO_AUTH.fingerprint):
+            try:
+                tls.close()
+            except Exception:
+                pass
+            raise RhinoAuthError(
+                "TLS certificate fingerprint does not match rhinomcp-auth.json — "
+                "refusing to connect (possible man-in-the-middle, or a rotated "
+                "certificate that has not been re-exported and re-copied)."
+            )
+
+        self._write_frame(tls, {"type": "auth", "token": RHINO_AUTH.token})
+        result = self._read_frame(tls)
+        if not (
+            isinstance(result, dict)
+            and result.get("type") == "auth_result"
+            and result.get("ok") is True
+        ):
+            message = (result or {}).get("message") or "authentication failed"
+            try:
+                tls.close()
+            except Exception:
+                pass
+            raise RhinoAuthError(
+                f"RhinoMCP rejected the token: {message} — rotate and export in "
+                "mcpsetup, then re-copy rhinomcp-auth.json to this machine."
+            )
+        return tls
+
+    def _write_frame(self, sock, obj):
+        data = json.dumps(obj).encode("utf-8")
+        sock.sendall(len(data).to_bytes(FRAME_HEADER_SIZE, "big") + data)
+
+    def _read_frame(self, sock):
+        sock.settimeout(RHINO_TIMEOUT)
+        header = self._recv_exact(sock, FRAME_HEADER_SIZE)
+        length = int.from_bytes(header, "big")
+        if length <= 0 or length > 64 * 1024 * 1024:
+            raise RhinoAuthError(f"invalid auth-handshake frame length {length}")
+        payload = self._recv_exact(sock, length)
+        return json.loads(payload.decode("utf-8"))
 
     def disconnect(self):
         """Disconnect from the Rhino addon"""
