@@ -74,6 +74,7 @@ namespace RhinoMCPPlugin
                 ["version"] = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
                 ["language"] = RhinoLanguage(),
                 ["host"] = server.Host,
+                ["tls"] = server.Tls,
                 ["port"] = server.Port,
                 ["portSource"] = RhinoMCPServerController.PortSource,
                 ["startedAt"] = server.StartedAt.ToString("o"),

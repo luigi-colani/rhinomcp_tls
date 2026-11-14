@@ -93,6 +93,8 @@ namespace RhinoMCPPlugin
                         InstanceStatusFile.Start();
                         StatusTray.Launch(showWindow: false);
                         RhinoApp.WriteLine($"RhinoMCP server started on {effectiveHost}:{port} ({source}).");
+                        if (!candidate.Tls)
+                            RhinoApp.WriteLine("  ⚠ Unencrypted: no TLS, no authentication. Run mcpsetup to enable TLS before exposing beyond localhost.");
                         if (port != DefaultPort)
                         {
                             RhinoApp.WriteLine($"MCP clients must set {PortEnvironmentVariable}={port} to talk to this Rhino.");

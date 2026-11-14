@@ -14,6 +14,8 @@ namespace RhinoMCPTray
     {
         public int Pid;
         public int Port;
+        /// <summary>True when this Rhino's listener runs TLS (encrypted + authenticated).</summary>
+        public bool Tls;
         public DateTime StartedAt;
         public string PortSource;
         /// <summary>Rhino's UI language, e.g. "it-IT".</summary>
@@ -88,6 +90,7 @@ namespace RhinoMCPTray
                 {
                     Pid = pid,
                     Port = Int(data, "port"),
+                    Tls = Bool(data, "tls"),
                     StartedAt = Date(data, "startedAt") ?? DateTime.Now,
                     PortSource = Str(data, "portSource"),
                     Language = Str(data, "language"),
@@ -146,6 +149,9 @@ namespace RhinoMCPTray
 
         private static int Int(Dictionary<string, object> data, string key) =>
             data.TryGetValue(key, out object value) && value is int number ? number : 0;
+
+        private static bool Bool(Dictionary<string, object> data, string key) =>
+            data.TryGetValue(key, out object value) && value is bool b && b;
 
         private static DateTime? Date(Dictionary<string, object> data, string key) =>
             DateTime.TryParse(Str(data, key), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime date)

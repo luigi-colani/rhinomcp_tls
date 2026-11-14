@@ -171,7 +171,8 @@ namespace RhinoMCPTray
 
         private int CardHeight(RhinoInstance instance)
         {
-            int lines = TitleLine + 2 + TextLine + (instance.Grasshopper != null ? TextLine : 0);
+            int lines = TitleLine + 2 + TextLine + (instance.Grasshopper != null ? TextLine : 0)
+                        + (instance.Tls ? 0 : TextLine);
             int sessions = instance.Clients.Count == 0 ? TextLine : instance.Clients.Count * SessionHeight - 4;
             if (instance.Clients.Count > 1) sessions += TextLine + 2;
             return S(CardPadding) * 2 + S(lines) + S(DividerGap) * 2 + 1 + S(sessions);
@@ -302,6 +303,15 @@ namespace RhinoMCPTray
             DrawText(g, "·  " + string.Format(T.Since, instance.StartedAt.ToString("HH:mm")), smallFont, theme.Tertiary,
                      new Rectangle(titleBox.Left + titleWidth + S(6), y + S(1), titleBox.Width - titleWidth - S(6), S(TitleLine)));
             y += S(TitleLine) + S(2);
+
+            // Unencrypted transport is a security warning: this Rhino accepts
+            // commands with no TLS and no authentication.
+            if (!instance.Tls)
+            {
+                DrawText(g, "⚠  " + T.Unencrypted, smallFont, theme.Warning,
+                         new Rectangle(left, y, width, S(TextLine)));
+                y += S(TextLine);
+            }
 
             // Documents.
             DrawLabelValue(g, "Rhino", instance.Document ?? T.Untitled, left, y, width);

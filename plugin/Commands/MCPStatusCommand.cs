@@ -2,6 +2,7 @@
 using System.Reflection;
 using Rhino;
 using Rhino.Commands;
+using RhinoMCPPlugin.Auth;
 
 namespace RhinoMCPPlugin.Commands
 {
@@ -43,6 +44,10 @@ namespace RhinoMCPPlugin.Commands
 
             RhinoApp.WriteLine($"RhinoMCP {version}: listening on {BindHost.DescribeHost(server.Host, nics)}:{server.Port} " +
                                $"({RhinoMCPServerController.PortSource}, since {server.StartedAt:HH:mm:ss}).");
+            if (server.Tls)
+                RhinoApp.WriteLine($"  Transport: TLS (encrypted, token-authenticated), fingerprint {AuthState.Fingerprint()}");
+            else
+                RhinoApp.WriteLine("  ⚠ Transport: UNENCRYPTED — no TLS, no authentication. Anyone who can reach the port can run commands. Run mcpsetup to enable TLS.");
             RhinoApp.WriteLine($"  Document: {docName} ({docPath})");
             RhinoApp.WriteLine(clients.Count == 0
                 ? "  Connected clients: none"
