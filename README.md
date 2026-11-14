@@ -218,6 +218,27 @@ no Rhino runs a server.
 
 </details>
 
+### Choosing the network interface
+
+When you run **`mcpstart`** interactively, a dialog lets you choose which network interface the
+bridge listener binds to:
+
+- **All interfaces (`0.0.0.0`)** — reachable from other machines on your network (for example a
+  remote MCP client, or a bridge running on another host). This is the preselected default.
+- **This computer only (`127.0.0.1`)** — loopback, not reachable from other machines.
+- **A specific network adapter** — bind to one adapter's address (e.g. `Ethernet — 192.168.1.10`).
+
+Your choice is remembered and preselected the next time you run `mcpstart`. `mcpstatus` shows the
+interface currently bound, and — when the server is stopped — the one the next `mcpstart` will use.
+
+The scripted form (`-mcpstart`) never shows the dialog, so startup macros keep working; it resolves
+the interface silently from the `RHINOMCP_HOST` environment variable, then the remembered choice,
+then all interfaces. (`RHINOMCP_HOST` is the plugin-side **bind** address, set where Rhino runs; it
+is distinct from the Python server's `RHINO_MCP_HOST`, which is the **connect** target.)
+
+> ⚠️ Binding to anything other than `127.0.0.1` exposes an unauthenticated execution surface on your
+> network — see [Security](#security) before doing so.
+
 ### Staying up to date
 
 RhinoMCP has three parts that update separately:
@@ -348,6 +369,16 @@ The Python server and the Rhino plugin talk over an unauthenticated TCP loopback
 `execute_rhinocommon_csharp_code` give the model an open execution surface inside Rhino. This is
 fine for local agent use. Do not expose it beyond the loopback interface without adding
 authentication.
+
+> ⚠️ **No authentication — be careful when binding beyond loopback.** The `mcpstart` interface
+> picker (and the plugin-side `RHINOMCP_HOST` environment variable) can bind the listener to all
+> interfaces (`0.0.0.0`) or a specific LAN address. There is **no authentication and no encryption**:
+> anyone who can reach the port gets the same open execution surface — including
+> `run_command`, `execute_rhinoscript_python_code`, and `execute_rhinocommon_csharp_code`, which run
+> arbitrary code inside Rhino. Only bind to a non-loopback interface on a trusted, private network,
+> keep `127.0.0.1` otherwise, and consider disabling the execution tools
+> (`RHINO_MCP_ENABLE_RUN_COMMAND=0`, `RHINO_MCP_ENABLE_RHINOSCRIPT=0`, `RHINO_MCP_ENABLE_CSHARP=0`)
+> when exposure is unavoidable.
 
 <details>
 <summary>Operator switches (environment variables)</summary>
