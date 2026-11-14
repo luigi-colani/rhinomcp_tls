@@ -383,24 +383,72 @@ authentication.
 ### Authentication (TLS + token), optional
 
 For a non-loopback link you can turn on an encrypted, authenticated mode instead
-of accepting the open plaintext surface:
+of accepting the open plaintext surface. TLS is **global**: once it is on, the
+plugin requires it on *every* connection (loopback included) and rejects any
+connection that is not TLS or whose token is wrong. The bridge wraps the socket
+in TLS, **pins** the plugin's self-signed certificate by its SHA-256 fingerprint
+(no CA, no hostname check), and presents the token *inside* the encrypted channel.
+There is no plaintext fallback and no silent downgrade.
 
-1. In Rhino, run **`mcpsetup`**, tick **TLS**, click **Generieren/Rotieren**, then
-   **Exportieren…** to write `rhinomcp-auth.json` (token + certificate fingerprint)
-   into a folder you choose.
-2. Copy that file to the machine running the Python bridge and point the client at
-   it with `RHINO_MCP_AUTH_FILE=/path/to/rhinomcp-auth.json`.
-3. Run `mcpstart` (TLS stays on) and start the bridge.
+Setup is a one-time key exchange: generate on the Rhino machine, carry one small
+file to the bridge machine, done.
 
-The bridge then wraps the connection in TLS, **pins** the plugin's self-signed
-certificate by its fingerprint, and presents the token; the plugin rejects any
-connection that is not TLS or whose token is wrong. Rotating in `mcpsetup`
-invalidates the old token — re-export, re-copy, and restart the bridge. With TLS
-on, a non-loopback `RHINO_MCP_HOST` no longer needs `RHINO_MCP_ALLOW_REMOTE`.
+#### A. On the Rhino machine
+
+1. Run **`mcpsetup`**. The dialog opens.
+2. Tick **TLS**.
+3. Click **Generieren/Rotieren**. This creates a fresh self-signed certificate and
+   a new token, stored owner-only under the RhinoMCP app-data folder. The
+   fingerprint and token appear in the dialog.
+4. Click **Exportieren…** and pick a folder. It writes **`rhinomcp-auth.json`**
+   (version, token, and certificate fingerprint) there.
+5. Close the dialog and run **`mcpstart`** (or restart it if it was already
+   running). TLS is now active; `mcpstatus` shows the transport as TLS with the
+   fingerprint.
+
+#### B. On the bridge machine
+
+6. Copy **`rhinomcp-auth.json`** from the Rhino machine to the machine that runs
+   the Python bridge (any secure channel — scp, a USB stick, etc.). Keep it
+   readable only by the bridge user.
+7. Point the bridge at it and (re)start it:
+
+   ```bash
+   export RHINO_MCP_AUTH_FILE=/path/to/rhinomcp-auth.json
+   export RHINO_MCP_HOST=<rhino-machine-ip>   # the LAN address mcpstart bound to
+   # restart your MCP client / bridge so it picks up the new environment
+   ```
+
+   Setting `RHINO_MCP_AUTH_FILE` switches the bridge into TLS + token mode; with
+   TLS on, a non-loopback `RHINO_MCP_HOST` no longer needs `RHINO_MCP_ALLOW_REMOTE`.
+
+#### C. Verify
+
+- A tool call from the client that returns data (e.g. `describe_capabilities` or
+  `get_document_summary`) confirms the TLS handshake, fingerprint pin, and token
+  all passed.
+- `mcpstatus` in Rhino reports the TLS transport and fingerprint.
+- If the file is missing, the token is wrong, or the fingerprint does not match the
+  running plugin, the bridge fails with a **fatal** auth error (it does **not**
+  retry in a loop) — check that you exported after the last **Generieren/Rotieren**
+  and copied the current file.
+
+#### Rotating the token
+
+In `mcpsetup`, click **Generieren/Rotieren** again. This invalidates the old token
+and certificate immediately, so existing bridges start failing. Re-**Exportieren…**,
+re-copy `rhinomcp-auth.json` to the bridge machine, and restart the bridge.
+
+#### Turning it off again
+
+In `mcpsetup`, untick **TLS** (or click **Löschen** to also remove the stored key
+and token), then restart `mcpstart`. The link is plaintext and unauthenticated
+again.
+
 The wire shapes are in [`contracts/auth.json`](contracts/auth.json).
 
 > TLS off is still plaintext and unauthenticated — the `mcpstatus` output and the
-> status tray say so. Only leave it off on a trusted, loopback-only setup.
+> status tray say so explicitly. Only leave it off on a trusted, loopback-only setup.
 
 <details>
 <summary>Operator switches (environment variables)</summary>
