@@ -59,10 +59,16 @@ namespace RhinoMCPPlugin.Auth
         public static X509Certificate2 Load(string pfxPath)
         {
             byte[] pfx = File.ReadAllBytes(pfxPath);
-            // Ephemeral: the private key lives in memory for the lifetime of the
-            // returned cert, never persisted to the OS key store. Works with
-            // SslStream server auth on modern .NET and avoids store pollution.
-            return new X509Certificate2(pfx, (string)null, X509KeyStorageFlags.EphemeralKeySet);
+            // Windows/SChannel cannot use an ephemeral key for SslStream server
+            // authentication ("the platform does not support ephemeral keys") — the
+            // handshake aborts and the client sees UNEXPECTED_EOF. So on Windows the
+            // key goes into a container SChannel can use, reclaimed when the cert is
+            // disposed (not persisted to the certificate store). On Linux/macOS the
+            // key stays in memory (ephemeral), which OpenSSL accepts for server auth.
+            var flags = OperatingSystem.IsWindows()
+                ? X509KeyStorageFlags.Exportable
+                : X509KeyStorageFlags.EphemeralKeySet;
+            return new X509Certificate2(pfx, (string)null, flags);
         }
 
         [SupportedOSPlatform("windows")]
