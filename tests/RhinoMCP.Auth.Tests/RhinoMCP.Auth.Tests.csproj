@@ -13,13 +13,15 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.IO.FileSystem.AccessControl" Version="5.0.0" />
   </ItemGroup>
 
-  <!-- Compile the pure helpers directly so no Rhino/Eto assemblies are pulled
+  <!-- Compile the auth sources directly so no Rhino/Eto assemblies are pulled
        in; runs off-Rhino on any .NET 8 machine. -->
   <ItemGroup>
     <Compile Include="..\..\plugin\Auth\AuthMaterial.cs" />
     <Compile Include="..\..\plugin\Auth\TokenUtil.cs" />
+    <Compile Include="..\..\plugin\Auth\TlsCertificate.cs" />
   </ItemGroup>
 
 </Project>
