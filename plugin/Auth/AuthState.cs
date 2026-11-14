@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using RootPlugin = RhinoMCPPlugin.RhinoMCPPlugin;
 
 namespace RhinoMCPPlugin.Auth
@@ -14,13 +15,15 @@ namespace RhinoMCPPlugin.Auth
     public static class AuthState
     {
         private const string TlsEnabledKey = "TlsEnabled";
-        private const string TokenKey = "AuthToken";
 
         public static string AuthDir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RhinoMCP", "auth");
 
         public static string CertPath => Path.Combine(AuthDir, "server.pfx");
+        // The token is a credential, so it is stored in an owner-only file next
+        // to the key (same at-rest protection), not in plugin settings.
+        public static string TokenPath => Path.Combine(AuthDir, "token");
 
         private static Rhino.PersistentSettings Settings => RootPlugin.Instance?.Settings;
 
@@ -30,14 +33,11 @@ namespace RhinoMCPPlugin.Auth
             set { Settings?.SetBool(TlsEnabledKey, value); }
         }
 
-        private static string Token
-        {
-            get { return Settings?.GetString(TokenKey, null); }
-            set { Settings?.SetString(TokenKey, value); }
-        }
+        private static string Token =>
+            File.Exists(TokenPath) ? File.ReadAllText(TokenPath).Trim() : null;
 
         public static bool HasMaterial()
-            => !string.IsNullOrEmpty(Token) && File.Exists(CertPath);
+            => File.Exists(TokenPath) && File.Exists(CertPath);
 
         /// <summary>The current token, for the handshake validator (null if none).</summary>
         public static string CurrentToken => Token;
@@ -48,7 +48,7 @@ namespace RhinoMCPPlugin.Auth
             using var cert = TlsCertificate.Generate();
             TlsCertificate.Save(cert, CertPath);
             var token = TokenUtil.NewToken();
-            Token = token;
+            TlsCertificate.WriteOwnerOnly(TokenPath, Encoding.UTF8.GetBytes(token));
             return (token, TokenUtil.Sha256Fingerprint(cert.RawData));
         }
 
@@ -64,7 +64,7 @@ namespace RhinoMCPPlugin.Auth
         public static void Clear()
         {
             try { if (File.Exists(CertPath)) File.Delete(CertPath); } catch { /* best effort */ }
-            Token = null;
+            try { if (File.Exists(TokenPath)) File.Delete(TokenPath); } catch { /* best effort */ }
             TlsEnabled = false;
         }
 

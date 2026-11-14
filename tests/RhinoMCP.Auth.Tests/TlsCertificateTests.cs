@@ -33,6 +33,24 @@ public class TlsCertificateTests
     }
 
     [Fact]
+    public void WriteOwnerOnly_restricts_permissions_to_owner()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rhinomcp-tok-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "token");
+        try
+        {
+            TlsCertificate.WriteOwnerOnly(path, System.Text.Encoding.UTF8.GetBytes("secret-token"));
+            Assert.Equal("secret-token", File.ReadAllText(path));
+            if (OperatingSystem.IsWindows())
+                Assert.True(new FileInfo(path).GetAccessControl().AreAccessRulesProtected);
+            else
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Save_restricts_permissions_to_owner()
     {
         var dir = Path.Combine(Path.GetTempPath(), "rhinomcp-test-" + Guid.NewGuid().ToString("N"));

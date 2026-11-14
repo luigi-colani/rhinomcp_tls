@@ -31,17 +31,28 @@ namespace RhinoMCPPlugin.Auth
         /// <summary>Persist cert+key as PKCS#12 with owner-only permissions.</summary>
         public static void Save(X509Certificate2 cert, string pfxPath)
         {
-            var dir = Path.GetDirectoryName(pfxPath);
+            WriteOwnerOnly(pfxPath, cert.Export(X509ContentType.Pkcs12));
+        }
+
+        /// <summary>
+        /// Write <paramref name="bytes"/> to <paramref name="path"/> readable only
+        /// by the owning OS user (Unix mode 600; Windows ACL with inheritance
+        /// broken and only the current user granted). Used for both the private
+        /// key and the auth token, so the credential gets the same at-rest
+        /// protection as the key.
+        /// </summary>
+        public static void WriteOwnerOnly(string path, byte[] bytes)
+        {
+            var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            byte[] pfx = cert.Export(X509ContentType.Pkcs12);
-            File.WriteAllBytes(pfxPath, pfx);
+            File.WriteAllBytes(path, bytes);
 
             if (OperatingSystem.IsWindows())
-                RestrictWindows(pfxPath);
+                RestrictWindows(path);
             else
-                File.SetUnixFileMode(pfxPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
 
         /// <summary>Load a cert+key previously written by <see cref="Save"/>.</summary>
