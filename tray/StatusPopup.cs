@@ -172,7 +172,7 @@ namespace RhinoMCPTray
         private int CardHeight(RhinoInstance instance)
         {
             int lines = TitleLine + 2 + TextLine + (instance.Grasshopper != null ? TextLine : 0)
-                        + (instance.Tls ? 0 : TextLine);
+                        + TextLine; // transport line: TLS-active note or unencrypted warning
             int sessions = instance.Clients.Count == 0 ? TextLine : instance.Clients.Count * SessionHeight - 4;
             if (instance.Clients.Count > 1) sessions += TextLine + 2;
             return S(CardPadding) * 2 + S(lines) + S(DividerGap) * 2 + 1 + S(sessions);
@@ -304,14 +304,19 @@ namespace RhinoMCPTray
                      new Rectangle(titleBox.Left + titleWidth + S(6), y + S(1), titleBox.Width - titleWidth - S(6), S(TitleLine)));
             y += S(TitleLine) + S(2);
 
-            // Unencrypted transport is a security warning: this Rhino accepts
-            // commands with no TLS and no authentication.
-            if (!instance.Tls)
+            // Transport line: a positive note when the link is encrypted, a
+            // security warning when it is not (no TLS, no authentication).
+            if (instance.Tls)
+            {
+                DrawText(g, "✓  " + T.TlsActive, smallFont, theme.Connected,
+                         new Rectangle(left, y, width, S(TextLine)));
+            }
+            else
             {
                 DrawText(g, "⚠  " + T.Unencrypted, smallFont, theme.Warning,
                          new Rectangle(left, y, width, S(TextLine)));
-                y += S(TextLine);
             }
+            y += S(TextLine);
 
             // Documents.
             DrawLabelValue(g, "Rhino", instance.Document ?? T.Untitled, left, y, width);

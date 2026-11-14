@@ -11,7 +11,7 @@ namespace RhinoMCPTray
     class Strings
     {
         public string ShowInstances, CloseIcon, NoneConnectedTip, ClickHint, EmptyTitle, EmptyHint, NoEntry,
-                      Port, Since, Untitled, NoDefinition, NoSession, SharedRhino, NoCommands, Unencrypted,
+                      Port, Since, Untitled, NoDefinition, NoSession, SharedRhino, NoCommands, Unencrypted, TlsActive,
                       SessionOne, SessionMany, CommandOne, CommandMany,
                       JustNow, SecondsAgo, MinutesAgo, HoursAgo;
 
@@ -60,6 +60,7 @@ namespace RhinoMCPTray
             NoSession = "No Claude session connected",
             SharedRhino = "{0} Claude sessions share this Rhino",
             Unencrypted = "unencrypted — no TLS",
+            TlsActive = "TLS encryption active",
             NoCommands = "connected, no commands yet",
             SessionOne = "{0} session",
             SessionMany = "{0} sessions",
@@ -90,6 +91,7 @@ namespace RhinoMCPTray
                 NoSession = "Nessuna sessione Claude collegata",
                 SharedRhino = "{0} sessioni Claude usano questo Rhino",
                 Unencrypted = "non cifrato — senza TLS",
+                TlsActive = "crittografia TLS attiva",
                 NoCommands = "collegata, ancora nessun comando",
                 SessionOne = "{0} sessione",
                 SessionMany = "{0} sessioni",
@@ -116,6 +118,7 @@ namespace RhinoMCPTray
                 NoSession = "Aucune session Claude connectée",
                 SharedRhino = "{0} sessions Claude partagent ce Rhino",
                 Unencrypted = "non chiffré — sans TLS",
+                TlsActive = "chiffrement TLS actif",
                 NoCommands = "connectée, aucune commande",
                 SessionOne = "{0} session",
                 SessionMany = "{0} sessions",
@@ -142,6 +145,7 @@ namespace RhinoMCPTray
                 NoSession = "Keine Claude-Sitzung verbunden",
                 SharedRhino = "{0} Claude-Sitzungen teilen sich dieses Rhino",
                 Unencrypted = "unverschlüsselt — kein TLS",
+                TlsActive = "TLS-Verschlüsselung aktiv",
                 NoCommands = "verbunden, noch keine Befehle",
                 SessionOne = "{0} Sitzung",
                 SessionMany = "{0} Sitzungen",
@@ -168,6 +172,7 @@ namespace RhinoMCPTray
                 NoSession = "Ninguna sesión de Claude conectada",
                 SharedRhino = "{0} sesiones de Claude comparten este Rhino",
                 Unencrypted = "sin cifrar — sin TLS",
+                TlsActive = "cifrado TLS activo",
                 NoCommands = "conectada, aún sin comandos",
                 SessionOne = "{0} sesión",
                 SessionMany = "{0} sesiones",

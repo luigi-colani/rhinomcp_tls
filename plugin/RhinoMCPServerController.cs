@@ -121,6 +121,20 @@ namespace RhinoMCPPlugin
             return false;
         }
 
+        /// <summary>If a server is running, stop it and start it again on the same
+        /// host and port, so an authentication change made in mcpsetup (TLS toggled,
+        /// token rotated or cleared) takes effect without a manual mcpstart. Returns
+        /// true when a running server was restarted and came back up.</summary>
+        public static bool RestartIfRunning()
+        {
+            if (!IsServerRunning())
+                return false;
+            string host = server.Host;
+            int port = server.Port;
+            StopServer();
+            return StartServer(port, host);
+        }
+
         public static void StopServer()
         {
             if (server == null)
