@@ -4,6 +4,43 @@ Server and plugin share one version. Update them together: the server sends
 commands the matching plugin understands, and an older plugin silently ignores
 parameters it does not know.
 
+## 0.5.3 — unreleased (prepared 2026-11-15)
+
+Optional transport authentication, UI localization, and a startup-robustness
+fix. Everything is additive: with no auth file configured the server and plugin
+speak plaintext exactly as before, so an unauthenticated setup is unchanged.
+(0.5.2 was an intermediate plugin build folded into this release; the server
+was never published at 0.5.2.)
+
+### Plugin
+
+- **TLS + token authentication (opt-in, global).** `mcpsetup` can generate a
+  self-signed certificate and token; once TLS is enabled the plugin requires an
+  encrypted, token-authenticated connection for *every* client and rejects
+  plaintext. The fingerprint and token are exported as `rhinomcp-auth.json` for
+  the bridge to pin. Loading the server certificate uses `Exportable` on Windows
+  (SChannel cannot do a server handshake with an ephemeral key) and
+  `EphemeralKeySet` elsewhere.
+- The `mcpsetup` and interface-picker dialogs are localized following Rhino's UI
+  language — English, Italian, French, German, Spanish, Simplified Chinese and
+  Japanese — and default to English for any other language. `mcpsetup` now reads
+  "Generate token", spaces its buttons, and restarts the server automatically
+  when TLS is toggled or the dialog closes, so a change takes effect without a
+  manual `mcpstart`.
+
+### Server (bridge)
+
+- The startup connection to Rhino is now bounded by a short, env-configurable
+  connect timeout (`RHINO_MCP_CONNECT_TIMEOUT`, default 5s). An unreachable
+  Rhino previously blocked `socket.connect()` for the OS default — minutes —
+  stalling the whole MCP stdio handshake until the client gave up; now the
+  server warns and still starts, and tools connect on first use.
+
+### Status tray
+
+- Shows "TLS encryption active" for an encrypted instance and
+  "unencrypted — no TLS" otherwise, in the same seven languages as the dialogs.
+
 ## 0.5.1 — unreleased (prepared 2026-11-07)
 
 A patch found by harness milestone M7 (25 runs on 0.5.0, see
