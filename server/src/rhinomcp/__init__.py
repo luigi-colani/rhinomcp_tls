@@ -6,11 +6,16 @@ from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
 try:
-    __version__ = _pkg_version("rhinomcp")
+    # Distribution renamed to rhinomcp_tls; fall back to the old name so a
+    # legacy install still reports its version, then to a source-checkout default.
+    __version__ = _pkg_version("rhinomcp_tls")
 except PackageNotFoundError:
-    # Editable/source checkouts without metadata fall back to "0+unknown" rather
-    # than a hardcoded value that would silently drift from pyproject.toml.
-    __version__ = "0+unknown"
+    try:
+        __version__ = _pkg_version("rhinomcp")
+    except PackageNotFoundError:
+        # Editable/source checkouts without metadata fall back to "0+unknown"
+        # rather than a hardcoded value that would silently drift from pyproject.
+        __version__ = "0+unknown"
 
 # Expose key classes and functions for easier imports.
 # IMPORTANT: server (mcp, get_rhino_connection, logger) must be imported BEFORE

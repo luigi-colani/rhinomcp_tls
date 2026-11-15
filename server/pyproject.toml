@@ -1,7 +1,7 @@
 [project]
-name = "rhinomcp"
+name = "rhinomcp_tls"
 version = "0.5.3"
-description = "Rhino integration through the Model Context Protocol"
+description = "Rhino integration through the Model Context Protocol (TLS/token-auth fork of rhinomcp)"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
@@ -31,6 +31,11 @@ dev = [
 ]
 
 [project.scripts]
+# The distribution is rhinomcp_tls; the rhinomcp alias keeps existing launch
+# configs (uvx rhinomcp / an installed `rhinomcp` command) working after the
+# rename. Drop the alias if you publish and want to avoid colliding with the
+# upstream rhinomcp command on machines that have both installed.
+rhinomcp_tls = "rhinomcp.server:main"
 rhinomcp = "rhinomcp.server:main"
 
 [build-system]
@@ -41,8 +46,9 @@ build-backend = "setuptools.build_meta"
 package-dir = {"" = "src"}
 
 [project.urls]
-"Homepage" = "https://github.com/jingcheng-chen/rhinomcp"
-"Bug Tracker" = "https://github.com/jingcheng-chen/rhinomcp/issues"
+"Homepage" = "https://github.com/luigi-colani/rhinomcp_tls"
+"Bug Tracker" = "https://github.com/luigi-colani/rhinomcp_tls/issues"
+"Upstream" = "https://github.com/jingcheng-chen/rhinomcp"
 
 [tool.setuptools.package-data]
 rhinomcp = ["guides/*.md"]

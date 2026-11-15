@@ -33,9 +33,12 @@ def modeling_guidance(topic="overview"):
             f"Unknown guidance topic {topic!r}; choose from {', '.join(TOPICS)}"
         )
     try:
-        package_version = metadata.version("rhinomcp")
+        package_version = metadata.version("rhinomcp_tls")
     except metadata.PackageNotFoundError:
-        package_version = "0+unknown"
+        try:
+            package_version = metadata.version("rhinomcp")
+        except metadata.PackageNotFoundError:
+            package_version = "0+unknown"
     content = (
         resources.files("rhinomcp")
         .joinpath("guides", f"{topic}.md")

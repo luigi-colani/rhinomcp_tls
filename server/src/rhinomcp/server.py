@@ -201,9 +201,12 @@ _UNKNOWN_COMMAND_ANSWER = re.compile(r"^Unknown command( type)?\b")
 def server_version() -> str | None:
     """This package's installed version, or None outside an installed package."""
     try:
-        return _pkg_version("rhinomcp")
+        return _pkg_version("rhinomcp_tls")
     except PackageNotFoundError:
-        return None
+        try:
+            return _pkg_version("rhinomcp")
+        except PackageNotFoundError:
+            return None
 
 
 def parse_version(text) -> tuple | None:
