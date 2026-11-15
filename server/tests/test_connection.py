@@ -84,6 +84,55 @@ class TestRhinoConnection:
         assert conn.sock is None
 
     @patch("socket.socket")
+    def test_connect_bounds_the_tcp_connect_with_a_timeout(self, mock_socket_class):
+        """connect() must set a finite connect timeout before calling
+        socket.connect(), so an unreachable Rhino (SYN silently dropped) fails
+        fast instead of blocking the MCP server's startup until the OS default
+        (minutes) — which stalls the whole stdio handshake."""
+        from rhinomcp.server import RhinoConnection
+
+        seen = {"at_connect": None}
+        state = {"timeout": None}  # plain, so an unset timeout reads as None
+        mock_sock = MagicMock()
+
+        def record_timeout(value):
+            state["timeout"] = value
+
+        def on_connect(addr):
+            # Capture whatever timeout was in effect at the moment of connect.
+            seen["at_connect"] = state["timeout"]
+
+        mock_sock.settimeout.side_effect = record_timeout
+        mock_sock.connect.side_effect = on_connect
+        mock_socket_class.return_value = mock_sock
+
+        conn = RhinoConnection(host="127.0.0.1", port=1999)
+        conn.connect()
+
+        assert seen.get("at_connect") is not None, (
+            "connect() set no timeout before socket.connect(); an unreachable "
+            "host would block indefinitely"
+        )
+        assert 0 < seen["at_connect"] < 60
+
+    @patch("socket.socket")
+    def test_connect_timeout_fails_fast_without_raising(self, mock_socket_class):
+        """A connect timeout is a transport failure: connect() returns False and
+        leaves no socket, so get_rhino_connection / server_lifespan can warn and
+        carry on rather than crash."""
+        from rhinomcp.server import RhinoConnection
+
+        mock_sock = MagicMock()
+        mock_sock.connect.side_effect = socket.timeout("timed out")
+        mock_socket_class.return_value = mock_sock
+
+        conn = RhinoConnection(host="203.0.113.1", port=1999)
+        result = conn.connect()
+
+        assert result is False
+        assert conn.sock is None
+
+    @patch("socket.socket")
     def test_disconnect(self, mock_socket_class):
         """Test disconnection."""
         from rhinomcp.server import RhinoConnection

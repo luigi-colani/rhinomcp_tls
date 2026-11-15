@@ -45,6 +45,12 @@ if not _auth.remote_allowed(RHINO_HOST, RHINO_TLS, RHINO_ALLOW_REMOTE):
         "unauthenticated and unencrypted at your own risk."
     )
 RHINO_TIMEOUT = float(os.getenv("RHINO_MCP_TIMEOUT", "15.0"))
+# Bound the TCP connect separately and tightly. Without it, an unreachable Rhino
+# (host up but port silently dropping SYNs) blocks socket.connect() for the OS
+# default — minutes — and because server_lifespan connects on startup, the whole
+# MCP stdio handshake stalls and the client reports a connect timeout. A few
+# seconds is plenty on a LAN; the request/response timeout stays RHINO_TIMEOUT.
+RHINO_CONNECT_TIMEOUT = float(os.getenv("RHINO_MCP_CONNECT_TIMEOUT", "5.0"))
 # Opt-in perception: when enabled, every mutating command carries an
 # `include_delta` flag on the envelope, and the plugin attaches a `_delta` block
 # (created_ids / deleted_ids / count_before / count_after) to the result so a
@@ -376,7 +382,12 @@ class RhinoConnection:
         raw = None
         try:
             raw = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            # Fail fast if the port is unreachable, then restore blocking so the
+            # TLS handshake and later reads are governed by RHINO_TIMEOUT, not by
+            # this short connect budget.
+            raw.settimeout(RHINO_CONNECT_TIMEOUT)
             raw.connect((self.host, self.port))
+            raw.settimeout(None)
             self.sock = self._perform_tls_handshake(raw) if RHINO_TLS else raw
             self._dry_run_commands = None
             self._capabilities = None
