@@ -1,13 +1,14 @@
-name: rhinomcp
+name: rhinomcp_tls
 version: 0.5.3
 authors:
   - Jingcheng Chen
-description: Rhino integration through the Model Context Protocol
+description: Rhino integration through the Model Context Protocol (TLS/token-auth fork of rhinomcp)
 keywords:
   - rhinomcp
+  - rhinomcp_tls
   - mcp
   - rhino
   - ai
   - prompt
   - modelcontextprotocol
-url: 'https://github.com/jingcheng-chen/rhinomcp'
+url: 'https://github.com/luigi-colani/rhinomcp_tls'
